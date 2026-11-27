@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>나의 음성 훈련</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분하고 임상적인, 매일 쓰는 개인 도구
+   IDEA: 음성 클리닉의 실시간 분석 화면과 치료사의 과제지
+   PICTURE: 흐르는 음높이 곡선과 음량 띠
+   COLOUR/TYPE: 흰 바탕, 파란 음높이 선, 산호색 강조 / Noto Sans KR
+   LAYOUT: 탭 하나에 한 가지 일, 위에 큰 그림, 아래에 숫자와 버튼 */
+:root{color-scheme:light dark;--bg:light-dark(#f7f6f3,#111316);--ink:light-dark(#17181c,#ecebe7);--sub:light-dark(#62646b,#a2a5ab);--panel:light-dark(#ffffff,#1b1e22);--line:light-dark(#dedbd4,#2d3137);--pitch:light-dark(#2f6db5,#6fa3ea);--acc:light-dark(#d9502a,#ff7a52);--band:light-dark(rgba(47,109,181,.10),rgba(111,163,234,.14));--ok:light-dark(#1f7a4d,#5ccf93)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--pitch)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:24px 0 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;margin:0}
+h2{font-size:22px;margin:0 0 8px}h3{font-size:18px;margin:0}
+.muted{color:var(--sub);font-size:14px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+button.sel{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--pitch);outline-offset:2px}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 0 16px;border-bottom:1px solid var(--line)}
+nav button{flex:none;border-radius:999px}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+section{display:none;padding:20px 0 48px}section.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.gap{margin-top:14px}
+.fig{position:relative;height:clamp(260px,42vh,420px)}.fig canvas,.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.stat b{display:block;font-size:clamp(24px,4vw,34px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat span{font-size:13px;color:var(--sub)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.big{font-size:clamp(64px,14vw,120px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;text-align:center;margin:18px 0 6px}
+.big small{font-size:.35em}
+.phase{text-align:center;color:var(--sub);min-height:1.6em}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.ex p{margin:8px 0 6px;font-size:15px}.ex ol{font-size:15px}
+.ex .why{font-size:13px;color:var(--sub);margin:6px 0 12px}
+.ex.done{border-color:var(--ok)}.ex.done h3::after{content:" · 완료";color:var(--ok);font-size:14px}
+.timer{font-variant-numeric:tabular-nums;font-weight:700;min-width:4ch}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--sub)}
+label.chk{flex-direction:row;align-items:center;gap:10px;font-size:16px;color:var(--ink);min-height:44px}
+label.chk input{width:22px;height:22px}
+input[type=number],select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);width:130px}
+.warn{border-left:4px solid var(--acc)}
+ul,ol{padding-left:20px;margin:8px 0}li{margin:4px 0}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:500}[hidden]{display:none!important}
+#histfig{height:260px}
+.trials{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+.trials div{border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-variant-numeric:tabular-nums}
+.trials .best{border-color:var(--acc);font-weight:700}
+.tuner{position:relative;height:36px;border-radius:10px;background:linear-gradient(90deg,transparent 0 40%,var(--band) 40% 60%,transparent 60%);border:1px solid var(--line);margin:10px 0}
+.tuner i{position:absolute;top:3px;bottom:3px;width:6px;margin-left:-3px;border-radius:3px;background:var(--sub);left:50%}
+.tuner.ok i{background:var(--ok)}
+.tuner span{position:absolute;left:50%;top:-2px;bottom:-2px;border-left:2px dashed var(--line)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--sub)}
+.legend b{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.scroll{overflow-x:auto}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>나의 음성 훈련</h1><div class="muted" id="status">마이크를 켜면 시작돼요. 이어폰 마이크보다 기기 기본 마이크가 정확해요.</div></div>
+  <div class="row"><select id="dev" hidden aria-label="마이크 선택" style="width:220px"></select><button class="pri" id="mic">마이크 켜기</button></div>
+</header>
+<div class="card warn" id="help" hidden style="margin:8px 0 12px"></div>
+<p class="muted" style="margin:0 0 8px">처음 <b>마이크 켜기</b>를 누르면 주소창 아래에 "마이크 사용" 요청 창이 떠요. 거기서 <b>허용</b>을 누르면 돼요.</p>
+<nav role="tablist">
+  <button data-tab="live" aria-selected="true">실시간 연습</button>
+  <button data-tab="routine">오늘의 루틴</button>
+  <button data-tab="vfe">발성기능운동(VFE)</button>
+  <button data-tab="mpt">측정</button>
+  <button data-tab="hist">기록</button>
+  <button data-tab="set">설정·안내</button>
+</nav>
+
+<!-- 실시간 -->
+<section id="live" class="on">
+  <div class="card"><div class="fig"><canvas id="cv"></canvas></div></div>
+  <div class="stats">
+    <div class="stat card"><b id="sHz">–</b><span>현재 음높이 (Hz)</span></div>
+    <div class="stat card"><b id="sNote">–</b><span>음이름</span></div>
+    <div class="stat card"><b id="sDb">–</b><span>음량 (마이크 기준 dB)</span></div>
+    <div class="stat card"><b id="sIn">–</b><span>목표 음역 안에 있던 비율</span></div>
+  </div>
+  <div class="row"><button id="resetLive">비율 초기화</button><span class="muted">파란 띠는 목표 음역, 아래 막대는 음량, 산호색 점선은 목표 음량이에요. 설정 탭에서 바꿀 수 있어요.</span></div>
+</section>
+
+<!-- 루틴 -->
+<section id="routine">
+  <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2 id="rTitle">오늘의 루틴</h2><span class="muted">순서대로 15~20분이에요. 목이 아프거나 피곤하면 바로 멈추세요.</span></div>
+  <div class="grid2" id="rList"></div>
+  <div class="card gap">
+    <h2>오늘의 음성위생</h2>
+    <p class="muted">음성위생은 혼자 할 때보다 발성 훈련과 함께 할 때 효과가 좋다고 알려져 있어요.</p>
+    <div id="hyg"></div>
+  </div>
+</section>
+
+<!-- VFE -->
+<section id="vfe">
+  <div class="card">
+    <h2>발성기능운동 (Vocal Function Exercises)</h2>
+    <p class="muted">Stemple이 만든 4단계 운동이에요. 각 운동을 2번씩, 하루 2번 해요. 최대한 작고 부드러운 소리로, 숨이 다할 때까지 길게 내는 게 핵심이에요. 1번과 4번은 시간을 재서 기록해요.</p>
+    <div class="row"><span>목표 시간: <b id="vGoal">–</b></span><span class="muted" id="vGoalSrc"></span></div>
+    <div class="row gap" id="vSteps"></div>
+  </div>
+  <div class="card gap" id="vPanel"></div>
+  <div class="card gap">
+    <h3>오늘 한 횟수</h3>
+    <div class="row gap" id="vToday"></div>
+    <details class="gap"><summary>얼마나 오래, 어떻게 줄여 가나요?</summary>
+      <p>보통 8~10주 동안 하루 2번 해요. 목표 시간에 도달해서 2주 정도 유지되면 아래처럼 서서히 줄여요. 각 주에 목표 시간의 80%를 유지하지 못하면 앞 단계로 돌아가요.</p>
+      <table class="gap"><thead><tr><th>주차</th><th>하는 방법</th></tr></thead><tbody>
+        <tr><td>1주</td><td>모든 운동 2번씩, 하루 2회</td></tr>
+        <tr><td>2주</td><td>모든 운동 2번씩, 하루 1회</td></tr>
+        <tr><td>3주</td><td>모든 운동 1번씩, 하루 1회</td></tr>
+        <tr><td>4주</td><td>4번 운동만 2번, 하루 1회</td></tr>
+        <tr><td>5주</td><td>4번 운동만 1번, 하루 1회</td></tr>
+        <tr><td>6주</td><td>4번 운동만 1번, 이틀에 한 번</td></tr>
+        <tr><td>7주</td><td>4번 운동만 1번, 일주일에 한 번</td></tr>
+      </tbody></table>
+    </details>
+  </div>
+</section>
+
+<!-- 측정 -->
+<section id="mpt">
+  <div class="card">
+    <h2>최대발성지속시간</h2>
+    <div class="row" id="mMode">
+      <button data-m="a" class="sel">"아―" (발성 지속)</button>
+      <button data-m="s">"스―" (VFE 목표 시간용)</button>
+    </div>
+    <p class="muted" id="mDesc"></p>
+    <div class="big" id="mTime">0.0<small>초</small></div>
+    <div class="phase" id="mPhase">시작 버튼을 누르세요</div>
+    <div class="trials" id="mTrials"></div>
+    <div class="row" style="justify-content:center">
+      <button class="pri" id="mStart">측정 시작</button>
+      <button id="mSave" disabled>최고 기록 저장</button>
+      <button id="mClear">시도 지우기</button>
+    </div>
+    <p class="muted" style="text-align:center">"스―"는 소리 크기로 재기 때문에 조용한 곳에서 재야 정확해요.</p>
+  </div>
+</section>
+
+<!-- 기록 -->
+<section id="hist">
+  <div class="card"><h2>변화 그래프</h2>
+    <div class="legend"><span><b style="background:var(--pitch)"></b>최대발성지속시간 "아"</span><span><b style="background:var(--acc)"></b>VFE 1번 최고 기록</span></div>
+    <div class="fig" id="histfig"><svg id="hsvg"></svg></div></div>
+  <div class="card gap">
+    <h3>최대발성지속시간</h3>
+    <div class="scroll"><table><thead><tr><th>날짜</th><th>종류</th><th>시간</th><th>평균 음높이</th><th>흔들림</th><th>루틴</th><th></th></tr></thead><tbody id="hBody"></tbody></table></div>
+    <p class="muted">흔들림은 소리를 내는 동안 음높이가 평균에서 벗어난 정도(반음 단위 표준편차)예요. 작을수록 안정적이에요.</p>
+  </div>
+  <div class="card gap">
+    <h3>발성기능운동</h3>
+    <div class="scroll"><table><thead><tr><th>날짜</th><th>1번 최고</th><th>4번 평균</th><th>4번 기록한 음</th><th>측정 수</th></tr></thead><tbody id="vBody"></tbody></table></div>
+  </div>
+  <div class="card gap">
+    <h3>백업</h3>
+    <p class="muted">기록은 이 브라우저에만 저장돼요. 다른 기기나 새 주소로 옮길 때 백업 파일을 내보낸 뒤 그쪽에서 가져오세요.</p>
+    <div class="row"><button id="bOut">백업 내보내기</button><label class="chk" style="font-size:16px"><span>백업 가져오기</span><input type="file" id="bIn" accept=".json,application/json" style="width:auto"></label><button id="csv">CSV 내려받기</button><button id="hClear">전체 삭제</button><span id="hConfirm"></span></div>
+  </div>
+</section>
+
+<!-- 설정 -->
+<section id="set">
+  <div class="grid2">
+    <div class="card">
+      <h2>목표 설정</h2>
+      <div class="row" style="margin:10px 0">
+        <label>프리셋<select id="preset" style="width:auto"><option value="">직접 입력</option><option value="85,180">남성 일반 말소리 (85–180Hz)</option><option value="165,255">여성 일반 말소리 (165–255Hz)</option><option value="150,250">중간 음역 (150–250Hz)</option></select></label>
+      </div>
+      <div class="row">
+        <label>목표 최저 (Hz)<input type="number" id="lo" min="50" max="800"></label>
+        <label>목표 최고 (Hz)<input type="number" id="hi" min="50" max="800"></label>
+        <label>목표 음량 (dB)<input type="number" id="tdb" min="-70" max="0"></label>
+      </div>
+      <div class="row gap">
+        <label>VFE 기준 음<select id="vsex"><option value="f">여성 음역</option><option value="m">남성 음역</option></select></label>
+        <label>VFE 목표 시간 (초, 0은 자동)<input type="number" id="vgoal" min="0" max="60"></label>
+      </div>
+      <p class="muted">음량은 마이크 기준값이라 기기와 거리마다 달라요. 입에서 30cm 정도 같은 거리에서 연습해야 기록끼리 비교할 수 있어요. VFE 목표 시간을 0으로 두면 측정 탭의 "스―" 최고 기록을 써요.</p>
+    </div>
+    <div class="card warn">
+      <h2>이럴 땐 앱 대신 병원으로</h2>
+      <ul>
+        <li>쉰 목소리가 2주 넘게 계속될 때</li>
+        <li>말하거나 삼킬 때 통증이 있을 때</li>
+        <li>가래나 침에 피가 섞여 나올 때</li>
+        <li>삼키기 어렵거나 숨쉬기가 불편할 때</li>
+        <li>목에 혹이 만져지거나 목소리가 갑자기 나오지 않을 때</li>
+      </ul>
+      <p class="muted">이 앱은 개인 연습용 프로토타입이고 진단이나 치료를 대신하지 않아요. 원인을 모르는 음성 문제는 이비인후과에서 후두 검사를 먼저 받고 언어재활사와 상의하는 게 가장 안전해요. 소개한 기법은 원래 치료사가 사람에 맞게 고르고 조절해 주는 것이라, 혼자 할 때는 편안한 범위에서만 하세요.</p>
+    </div>
+  </div>
+  <div class="card gap">
+    <h2>앱에 담은 기법과 근거</h2>
+    <ul>
+      <li><b>반폐쇄 성도 운동(SOVT)</b>: 빨대·물컵 빨대·입술 트릴·허밍처럼 입을 일부 막고 소리 내는 운동이에요. 2024년 메타분석에서 음성장애 환자에게 효과가 보고됐어요. <a href="https://apps.asha.org/EvidenceMaps/Articles/ArticleSummary/5baa3e22-e96e-4b14-a922-e848d530023f">ASHA 근거 요약</a></li>
+      <li><b>발성기능운동(VFE)</b>: 호흡·발성·공명을 함께 훈련하는 4단계 운동이에요. <a href="https://theadultspeechtherapyworkbook.com/vocal-function-exercises/">운동 방법 정리</a> · <a href="https://uad-lab.slhs.phhp.ufl.edu/2021/03/26/vocal-function-exercises/">플로리다대 소개</a></li>
+      <li><b>공명음성치료</b>: 얼굴 앞쪽이 울리는 편한 소리를 소리 → 단어 → 문장 → 대화 순서로 넓혀 가요. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4610291">관련 연구</a></li>
+      <li><b>흐름 발성</b>: 공기 흐름과 소리의 균형을 단계적으로 익혀요. <a href="https://medbridge.com/blog/optimize-the-flow-of-your-voice-therapy-patients-flow-phonation">소개 글</a></li>
+      <li><b>대화 훈련 치료(CTT)</b>: 처음부터 실제 대화로 연습하고, 예전 목소리와 새 목소리를 번갈아 내며 차이를 익혀요. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7203518">효과 연구</a></li>
+      <li><b>후두 주변 마사지</b>: 근긴장성 발성장애에 쓰여요. <a href="https://pubmed.ncbi.nlm.nih.gov/37366280/">2024년 메타분석</a></li>
+      <li><b>수분 섭취</b>: 몸 전체의 수분 섭취가 음질 개선에 가장 쉽고 저렴한 방법으로 평가됐어요. <a href="https://pubmed.ncbi.nlm.nih.gov/29122414/">체계적 문헌고찰</a></li>
+      <li><b>국내 연구</b>: 5분 영상 자가음성관리 프로그램을 1주일 했더니 음성 피로가 줄었다는 보고가 있어요. <a href="https://scholar.kyobobook.co.kr/article/detail/4010028447967">한국언어청각임상학회</a></li>
+    </ul>
+  </div>
+</section>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem('vt_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('vt_'+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let S=Object.assign({lo:100,hi:250,db:-30,sex:'f',goal:0},store.get('settings',{}));
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+/* ---------- 탭 ---------- */
+const tabs=[...document.querySelectorAll('nav button')];
+function show(id){tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id));document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));if(id==='hist')renderHist();if(id==='live')sizeCv();if(id==='vfe')renderVfe()}
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.tab));
+
+/* ---------- 오디오 ---------- */
+let ctx,an,buf,running=false,looping=false,noise=-55,med=[],stream=null,src=null,peak=-120,silentTimer=null,curF=0,curDb=-120;
+const trace=[];let vCount=0,inCount=0;
+function ensureCtx(){
+  if(!ctx){const C=window.AudioContext||window.webkitAudioContext;ctx=new C();an=ctx.createAnalyser();an.fftSize=2048;buf=new Float32Array(an.fftSize)}
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+}
+async function getStream(id){
+  const md=navigator.mediaDevices,c={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+  if(id)c.deviceId={exact:id};
+  try{return await md.getUserMedia({audio:c})}
+  catch(e){
+    if(e.name==='NotAllowedError'||e.name==='SecurityError')throw e;
+    return await md.getUserMedia({audio:id?{deviceId:{exact:id}}:true});
+  }
+}
+async function startMic(id){
+  if(running&&!id){ensureCtx();return true}
+  if(window.self!==window.top){micHelp('Frame');return false}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.isSecureContext){micHelp('Insecure');return false}
+  try{ensureCtx()}catch(e){micHelp('Audio',e);return false}
+  $('#status').textContent='마이크 연결 중이에요. 요청 창이 뜨면 허용을 눌러 주세요.';
+  $('#help').hidden=true;
+  try{
+    const s=await getStream(id||'');
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    if(src)src.disconnect();
+    stream=s;src=ctx.createMediaStreamSource(stream);src.connect(an);
+    try{await ctx.resume()}catch(e){}
+    running=true;peak=-120;
+    $('#mic').textContent='마이크 켜짐';
+    const tr=stream.getAudioTracks()[0];
+    $('#status').textContent='듣고 있어요'+(tr&&tr.label?' ('+tr.label+')':'')+'. 소리를 내 보세요.';
+    listDevices(tr&&tr.getSettings?tr.getSettings().deviceId:'');
+    clearTimeout(silentTimer);
+    silentTimer=setTimeout(()=>{
+      if(ctx.state!=='running')$('#status').textContent='화면을 한 번 클릭하면 소리 분석이 시작돼요.';
+      else if(peak<-85)$('#status').textContent='마이크는 연결됐는데 소리가 들어오지 않아요. 위의 마이크 목록에서 다른 마이크를 골라 보세요.';
+    },4000);
+    if(!looping){looping=true;requestAnimationFrame(loop)}
+    return true;
+  }catch(e){micHelp(e&&e.name,e);return false}
+}
+async function listDevices(cur){
+  try{
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+    const sel=$('#dev');
+    sel.innerHTML=ds.map((d,i)=>'<option value="'+esc(d.deviceId)+'">'+esc(d.label||('마이크 '+(i+1)))+'</option>').join('');
+    if(cur)sel.value=cur;
+    sel.hidden=ds.length<2;
+  }catch(e){}
+}
+$('#dev').onchange=e=>startMic(e.target.value);
+document.addEventListener('click',()=>{if(ctx&&ctx.state==='suspended')ctx.resume().catch(()=>{})});
+const HELP={
+  NotAllowedError:['마이크 권한이 막혀 있어요','<li>주소창 왼쪽의 아이콘(자물쇠나 ⓘ 모양)을 누르세요.</li><li><b>마이크</b>를 <b>허용</b>으로 바꾸세요. 목록에 없으면 <b>사이트 설정</b>에서 찾을 수 있어요.</li><li>페이지를 새로고침한 뒤 <b>마이크 켜기</b>를 다시 누르세요.</li><li>그래도 안 되면 크롬 주소창에 <code>chrome://settings/content/microphone</code>을 입력해서, 맨 위 항목이 <b>사이트에서 마이크 사용을 요청할 수 있음</b>으로 되어 있는지 확인하세요.</li><li>요청 창이 아예 뜨지 않는다면 컴퓨터 설정에서 크롬의 마이크 사용이 꺼져 있을 수 있어요. 아래 컴퓨터 설정을 확인하세요.</li>'],
+  NotFoundError:['마이크를 찾지 못했어요','<li>마이크나 이어셋이 제대로 꽂혀 있는지 확인하세요.</li><li>컴퓨터의 소리 설정에서 입력 장치가 잡히는지 확인하세요.</li>'],
+  NotReadableError:['다른 프로그램이 마이크를 쓰고 있어요','<li>줌, 디스코드, 카카오톡 통화처럼 마이크를 쓰는 프로그램을 닫으세요.</li><li>그다음 페이지를 새로고침하고 다시 시도하세요.</li>'],
+  Frame:['미리보기 창에서는 마이크를 쓸 수 없어요','<li>Claude 앱이나 메일 화면 안의 미리보기로 열면 마이크가 막혀요.</li><li>파일을 <b>다운로드</b>해서 컴퓨터에 저장하세요.</li><li>저장한 파일을 오른쪽 클릭한 뒤 <b>연결 프로그램 → Google Chrome</b>을 고르세요. 주소창이 <code>file:///</code>로 시작하면 맞게 연 거예요.</li>'],
+  Audio:['소리 분석 기능을 시작하지 못했어요','<li>크롬을 완전히 닫았다가 다시 열어 보세요.</li><li>크롬을 최신 버전으로 업데이트해 보세요.</li>'],
+  Other:['마이크를 켜지 못했어요','<li>페이지를 새로고침하고 다시 시도하세요.</li><li>크롬을 완전히 닫았다가 다시 열어 보세요.</li><li>그래도 안 되면 아래 오류 코드를 알려 주세요.</li>'],
+  Insecure:['이 브라우저에서는 마이크를 쓸 수 없어요','<li>파일을 <b>크롬</b>이나 <b>엣지</b>로 열어 주세요. 파일을 오른쪽 클릭한 뒤 <b>연결 프로그램 → Chrome</b>을 고르면 돼요.</li><li>카카오톡이나 메일 앱 안에서 바로 열면 마이크가 막혀요. 파일을 먼저 저장한 뒤 브라우저로 여세요.</li>']
+};
+function micHelp(name,err){
+  const k=HELP[name]?name:(name==='SecurityError'||name==='PermissionDeniedError'?'NotAllowedError':(name==='TrackStartError'?'NotReadableError':(name==='DevicesNotFoundError'?'NotFoundError':'Other')));
+  const [t,b]=HELP[k];
+  const body=b+(err?'<li class="muted">오류 코드: '+esc(err.name||'')+' '+esc(err.message||'')+'</li>':'');
+  $('#status').textContent=t+'. 아래 안내를 따라 해 주세요.';
+  $('#help').innerHTML='<h2>'+t+'</h2><ol>'+body+'</ol><details><summary>컴퓨터 설정 확인하기</summary><ul><li><b>윈도우</b>: 설정 → 개인 정보 및 보안 → 마이크 → <b>마이크 액세스</b>와 <b>데스크톱 앱이 마이크에 액세스하도록 허용</b>을 켜세요.</li><li><b>맥</b>: 시스템 설정 → 개인정보 보호 및 보안 → 마이크 → <b>Google Chrome</b>을 켜고 크롬을 다시 실행하세요.</li></ul></details><div class="row" style="margin-top:12px"><button class="pri" id="retry">다시 시도</button><button id="hideHelp">닫기</button></div>';
+  $('#help').hidden=false;
+  $('#retry').onclick=()=>location.reload();
+  $('#hideHelp').onclick=()=>$('#help').hidden=true;
+}
+if(navigator.permissions&&navigator.permissions.query){
+  navigator.permissions.query({name:'microphone'}).then(p=>{
+    if(p.state==='denied')$('#status').textContent='마이크 권한이 꺼져 있어요. 마이크 켜기를 누르면 켜는 방법을 알려드려요.';
+    if(p.state==='granted')$('#status').textContent='마이크 권한이 이미 허용돼 있어요. 마이크 켜기를 누르세요.';
+  }).catch(()=>{});
+}
+$('#mic').onclick=()=>startMic();
+
+function yin(x,sr){
+  const W=1024,minT=Math.floor(sr/1000),maxT=Math.min(W-1,Math.ceil(sr/60));
+  const d=new Float32Array(maxT+2);
+  for(let t=1;t<=maxT;t++){let s=0;for(let i=0;i<W;i++){const v=x[i]-x[i+t];s+=v*v}d[t]=s}
+  let run=0;d[0]=1;
+  for(let t=1;t<=maxT;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
+  let tau=-1;
+  for(let t=minT;t<=maxT;t++){if(d[t]<0.15){while(t+1<=maxT&&d[t+1]<d[t])t++;tau=t;break}}
+  if(tau<2)return 0;
+  let b=tau;
+  if(tau<maxT){const a=d[tau-1],c=d[tau+1],m=d[tau],den=a+c-2*m;if(den>0)b=tau+(a-c)/(2*den)}
+  return sr/b;
+}
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function note(f){const m=Math.round(69+12*Math.log2(f/440));return NOTES[(m%12+12)%12]+(Math.floor(m/12)-1)}
+const cents=(f,t)=>1200*Math.log2(f/t);
+
+function loop(){
+  an.getFloatTimeDomainData(buf);
+  let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];
+  const db=20*Math.log10(Math.sqrt(s/buf.length)+1e-9);
+  if(db>peak)peak=db;
+  noise=db<noise?noise*0.9+db*0.1:Math.min(noise+0.01,-35);
+  let f=0;
+  if(db>Math.max(noise+12,-62)){f=yin(buf,ctx.sampleRate);if(f<60||f>1000)f=0}
+  if(f){med.push(f);if(med.length>3)med.shift();f=[...med].sort((a,b)=>a-b)[med.length>>1]}else med=[];
+  curF=f;curDb=db;
+  const now=performance.now()/1000;
+  trace.push({t:now,f,db});while(trace.length&&trace[0].t<now-10)trace.shift();
+  if(f){vCount++;if(f>=S.lo&&f<=S.hi)inCount++}
+  $('#sHz').textContent=f?Math.round(f):'–';
+  $('#sNote').textContent=f?note(f):'–';
+  $('#sDb').textContent=db>-90?Math.round(db):'–';
+  $('#sIn').textContent=vCount?Math.round(inCount/vCount*100)+'%':'–';
+  measTick(now,f,db);
+  if($('#live').classList.contains('on'))draw(now);
+  requestAnimationFrame(loop);
+}
+$('#resetLive').onclick=()=>{vCount=0;inCount=0;$('#sIn').textContent='–'};
+
+/* ---------- 실시간 그래프 ---------- */
+const cv=$('#cv'),g=cv.getContext('2d');let CW=0,CH=0;
+function sizeCv(){const r=cv.getBoundingClientRect(),p=devicePixelRatio||1;CW=r.width;CH=r.height;cv.width=CW*p;cv.height=CH*p;g.setTransform(p,0,0,p,0,0);if(!running)draw(performance.now()/1000)}
+const cvObs=new ResizeObserver(sizeCv);cvObs.observe(cv);
+const FMIN=60,FMAX=700;
+function draw(now){
+  if(!CW)return;
+  const cs=getComputedStyle(document.body),col=n=>cs.getPropertyValue(n).trim();
+  const L=44,R=CW-8,T=8,LH=Math.min(70,CH*.2),PB=CH-LH-18,span=10;
+  const y=f=>T+(PB-T)*(1-Math.log(f/FMIN)/Math.log(FMAX/FMIN));
+  const x=t=>L+(R-L)*(1-(now-t)/span);
+  const ly=d=>CH-4-(LH-4)*Math.max(0,Math.min(1,(d+70)/70));
+  const cl=f=>y(Math.max(FMIN,Math.min(FMAX,f)));
+  g.clearRect(0,0,CW,CH);
+  g.fillStyle=col('--band');g.fillRect(L,y(S.hi),R-L,y(S.lo)-y(S.hi));
+  g.font='12px "Noto Sans KR",sans-serif';g.fillStyle=col('--sub');g.strokeStyle=col('--line');g.lineWidth=1;
+  for(const f of [80,100,150,200,300,400,600]){const yy=y(f);g.beginPath();g.moveTo(L,yy);g.lineTo(R,yy);g.stroke();g.fillText(f,6,yy+4)}
+  g.fillText('Hz',6,T+10);
+  g.beginPath();g.moveTo(L,PB+9);g.lineTo(R,PB+9);g.stroke();
+  g.lineWidth=3;g.lineCap='round';g.lineJoin='round';
+  let prev=null;
+  for(const p of trace){
+    if(p.f&&prev&&prev.f&&p.t-prev.t<0.12){
+      g.strokeStyle=(p.f>=S.lo&&p.f<=S.hi)?col('--pitch'):col('--acc');
+      g.beginPath();g.moveTo(x(prev.t),cl(prev.f));g.lineTo(x(p.t),cl(p.f));g.stroke();
+    }
+    prev=p;
+  }
+  g.fillStyle=col('--sub');g.globalAlpha=.45;
+  for(const p of trace){const yy=ly(p.db);g.fillRect(x(p.t)-1,yy,2,CH-4-yy)}
+  g.globalAlpha=1;g.strokeStyle=col('--acc');g.lineWidth=1.5;g.setLineDash([5,4]);
+  g.beginPath();g.moveTo(L,ly(S.db));g.lineTo(R,ly(S.db));g.stroke();g.setLineDash([]);
+  g.fillStyle=col('--sub');g.fillText('음량',6,CH-LH/2);
+  if(!running){g.font='16px "Noto Sans KR",sans-serif';g.textAlign='center';g.fillText('마이크를 켜고 "아―" 또는 "음―" 소리를 내보세요',(L+R)/2,(T+PB)/2);g.textAlign='left'}
+}
+
+/* ---------- 공통 측정 엔진 ---------- */
+// mode 'voiced': 음높이가 잡히는 동안, 'noise': 소리 크기로 ("스―")
+const R={phase:'idle',mode:'voiced',cand:0,start:0,lastV:0,fs:[],ignore:0,tick:null,done:null};
+function measure(mode,tick,done,ignoreUntil){Object.assign(R,{phase:'wait',mode,cand:0,fs:[],tick,done,ignore:ignoreUntil||0})}
+function stopMeasure(){R.phase='idle'}
+function measTick(now,f,db){
+  if(R.phase==='idle'||now<R.ignore)return;
+  const on=R.mode==='noise'?db>Math.max(noise+15,-55):f>0;
+  if(R.phase==='wait'){
+    if(on){if(!R.cand)R.cand=now;if(now-R.cand>0.15){R.phase='voice';R.start=R.cand;R.lastV=now;R.fs=f?[f]:[]}}else R.cand=0;
+    if(R.tick)R.tick(0,f,R.phase);
+  }else if(R.phase==='voice'){
+    if(on){R.lastV=now;if(f)R.fs.push(f)}
+    if(R.tick)R.tick(Math.max(R.lastV,now)-R.start,f,'voice');
+    if(!on&&now-R.lastV>0.35){
+      R.phase='idle';
+      const dur=R.lastV-R.start,res={sec:+dur.toFixed(1),f0:0,sd:0,lo:0,hi:0};
+      if(R.fs.length>5){
+        const lg=R.fs.map(v=>Math.log2(v)),mu=lg.reduce((a,b)=>a+b,0)/lg.length;
+        res.f0=Math.round(2**mu);res.sd=+(Math.sqrt(lg.reduce((a,b)=>a+(b-mu)**2,0)/lg.length)*12).toFixed(2);
+        const so=[...R.fs].sort((a,b)=>a-b);res.lo=Math.round(so[Math.floor(so.length*.05)]);res.hi=Math.round(so[Math.floor(so.length*.95)]);
+      }
+      if(R.done)R.done(res);
+    }
+  }
+}
+function playTone(f,dur){
+  ensureCtx();const t=ctx.currentTime,o=ctx.createOscillator(),gn=ctx.createGain();
+  o.type='triangle';o.frequency.value=f;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(.2,t+.05);gn.gain.setValueAtTime(.2,t+dur-.15);gn.gain.linearRampToValueAtTime(0,t+dur);
+  o.connect(gn);gn.connect(ctx.destination);o.start(t);o.stop(t+dur+.05);
+  return performance.now()/1000+dur+.25;
+}
+
+/* ---------- 측정 탭 ---------- */
+let mMode='a';const M={trials:[]};
+const MDESC={a:'숨을 크게 들이마시고 편한 높이와 크기로 "아―"를 최대한 길게 내세요. 소리가 멈추면 자동으로 끝나요. 3번 재고 가장 긴 기록을 저장하세요. 일반적으로 성인은 대략 15초 이상이면 정상 범위로 봐요.',
+  s:'숨을 크게 들이마시고 작고 가느다란 "스―"를 최대한 길게 내세요. 3번 중 가장 긴 기록이 발성기능운동(VFE)의 목표 시간이 돼요.'};
+function setMode(m){mMode=m;document.querySelectorAll('#mMode button').forEach(b=>b.classList.toggle('sel',b.dataset.m===m));$('#mDesc').textContent=MDESC[m];M.trials=[];stopMeasure();mBusy=false;$('#mStart').textContent='측정 시작';$('#mPhase').textContent='시작 버튼을 누르세요';renderTrials()}
+document.querySelectorAll('#mMode button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+let mBusy=false;
+$('#mStart').onclick=async()=>{
+  if(mBusy){stopMeasure();mBusy=false;$('#mStart').textContent='측정 시작';$('#mPhase').textContent='멈췄어요. 다시 시작하려면 버튼을 누르세요';return}
+  if(!await startMic())return;
+  mBusy=true;$('#mStart').textContent='멈추기';$('#mTime').firstChild.textContent='0.0';
+  $('#mPhase').textContent='준비됐어요. 숨을 들이마시고 '+(mMode==='a'?'"아―"':'"스―"')+' 하세요';
+  measure(mMode==='a'?'voiced':'noise',(t,f,ph)=>{if(ph==='voice'){$('#mTime').firstChild.textContent=t.toFixed(1);$('#mPhase').textContent='좋아요, 계속 유지하세요'}},res=>{
+    M.trials.push(res);$('#mTime').firstChild.textContent=res.sec.toFixed(1);mBusy=false;$('#mStart').textContent='측정 시작';
+    $('#mPhase').textContent=M.trials.length<3?'잘했어요. 숨을 고른 뒤 다시 재보세요 ('+M.trials.length+'/3)':'3번 다 쟀어요. 최고 기록을 저장하세요';renderTrials();
+  });
+};
+function best(){return M.trials.reduce((a,b)=>!a||b.sec>a.sec?b:a,null)}
+function renderTrials(){
+  const b=best();
+  $('#mTrials').innerHTML=M.trials.map((t,i)=>'<div class="'+(t===b?'best':'')+'">'+(i+1)+'회 · '+t.sec.toFixed(1)+'초'+(t.f0?' · '+t.f0+'Hz':'')+'</div>').join('');
+  $('#mSave').disabled=!b;
+}
+$('#mClear').onclick=()=>setMode(mMode);
+$('#mSave').onclick=()=>{const b=best();if(!b)return;const h=store.get('hist',[]);h.push({d:today(),k:mMode,mpt:b.sec,f0:b.f0,sd:b.sd});store.set('hist',h);$('#mPhase').textContent='저장했어요. 기록 탭에서 볼 수 있어요';M.trials=[];renderTrials()};
+
+/* ---------- 루틴 ---------- */
+const EX=[
+  {id:'relax',t:'몸과 후두 주변 풀기',m:3,steps:['어깨를 귀까지 올렸다 툭 떨어뜨리기 5번, 고개를 좌우로 천천히 기울여 10초씩 머물기','하품하듯 입을 벌리고 턱을 느슨하게 늘어뜨리기','엄지와 검지로 목젖(후두) 양옆을 찾아 작은 원을 그리듯 가볍게 문지르고 살짝 아래로 쓸어내리기 1분'],why:'근긴장성 발성장애에서 후두 주변 손 치료의 효과가 메타분석으로 보고됐어요. 통증이 있거나 갑상선·목 수술을 받은 적이 있다면 마사지는 건너뛰고 전문가와 상의하세요.'},
+  {id:'flow',t:'흐름 발성',m:3,steps:['입술을 동그랗게 모으고 "후―" 공기만 길게 흘려요. 휴지를 입 앞 10cm에 들고 일정하게 흔들리는지 보세요','같은 흐름으로 "ㅎ우―" 숨이 섞인 소리를 내요','공기 흐름은 그대로 두고 소리만 조금 선명하게 "우―", 그다음 "우-오-아"로 이어 가요'],why:'공기 흐름 → 숨 섞인 소리 → 흐름 발성 순서로 익히는 단계식 기법이에요. 목을 조여 소리를 내거나 숨을 참는 습관을 푸는 데 써요.'},
+  {id:'straw',t:'빨대 발성',m:3,steps:['빨대를 입술로 가볍게 물고 편한 높이로 "우―"를 5초씩 5번','낮은 음 → 높은 음 → 낮은 음으로 미끄러지듯 3번 (실시간 연습 탭에서 선이 이어지는지 확인)','물컵에 빨대를 2~3cm 담그고 거품이 일정하게 나오도록 "우―" 하기 1분'],why:'반폐쇄 성도 운동(SOVT)의 대표 기법이에요. 성대에 가는 부담을 줄이면서 효율적으로 진동하도록 도와요. 볼이 부풀지 않게 하세요.'},
+  {id:'trill',t:'입술 트릴',m:2,steps:['입술을 느슨하게 하고 "브르르―" 떨면서 편한 음으로 5초씩 3번','트릴을 유지하며 낮은 음에서 높은 음으로 올렸다 내리기 3번','잘 안 되면 검지로 양 볼을 살짝 받쳐 주세요'],why:'국내 연구에서 입술 트릴과 물저항 발성이 얼굴 진동을 가장 크게 만든다고 보고됐어요.'},
+  {id:'reso',t:'공명음성',m:3,steps:['"음―" 허밍하며 입술과 코 주변이 간질간질 울리는 느낌 찾기','그 느낌 그대로 단어: "음마, 음미, 마음, 나무, 미나리"','구와 문장: "엄마 맘마", "나무 밑 민물 미나리 먹자". 노래 부르듯 길게 읽었다가 점점 말하듯이'],why:'얼굴 앞쪽이 울리는 편한 소리를 소리 → 단어 → 문장 → 대화 순서로 넓혀 가는 공명음성치료 방식이에요.'},
+  {id:'talk',t:'대화로 옮기기',m:3,steps:['오늘 있었던 일을 1분 동안 소리 내어 말해요. 자음을 또박또박 분명하게','같은 문장을 예전 목소리(눌리고 힘든 소리)와 새 목소리로 번갈아 말해 보며 차이를 느끼기','문장 사이에 잠깐 쉬며 숨을 채우고, 강조할 단어에 힘을 주어 말하기'],why:'대화 훈련 치료(CTT)를 참고했어요. 연습한 목소리를 실제 대화로 옮기는 게 가장 어려운 단계라서 처음부터 대화로 연습해요.'}
+];
+const HYG=[['water','물을 자주 조금씩 마셨어요 (소변이 옅은 색이면 충분해요)'],['clear','헛기침 대신 물 한 모금이나 침 삼키기로 바꿨어요'],['whisper','속삭이지 않고 부드러운 작은 목소리로 말했어요'],['loud','시끄러운 곳에서 오래 큰 소리로 말하지 않았어요'],['rest','말을 많이 한 뒤 목소리를 쉬는 시간을 가졌어요'],['air','실내가 건조하지 않게 신경 썼어요']];
+let timer=null,tLeft=0,tId=null;
+const dayGet=k=>store.get(k,{})[today()]||[];
+function daySet(k,id,on){const r=store.get(k,{}),l=new Set(r[today()]||[]);on?l.add(id):l.delete(id);r[today()]=[...l];store.set(k,r)}
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function renderRoutine(){
+  const dl=dayGet('routine');
+  $('#rTitle').textContent='오늘의 루틴 · '+dl.filter(id=>EX.some(e=>e.id===id)).length+'/'+EX.length+' 완료';
+  $('#rList').innerHTML=EX.map((e,i)=>'<div class="card ex'+(dl.includes(e.id)?' done':'')+'" data-id="'+e.id+'"><h3>'+(i+1)+'. '+e.t+'</h3><ol>'+e.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol><p class="why">'+e.why+'</p><div class="row"><button class="go">'+(tId===e.id?'멈추기':'시작')+'</button><span class="timer">'+fmt(tId===e.id?tLeft:e.m*60)+'</span><button class="chk">'+(dl.includes(e.id)?'완료 취소':'완료 표시')+'</button></div></div>').join('');
+  const hy=dayGet('hyg');
+  $('#hyg').innerHTML=HYG.map(([id,t])=>'<label class="chk"><input type="checkbox" data-h="'+id+'"'+(hy.includes(id)?' checked':'')+'><span>'+t+'</span></label>').join('');
+}
+$('#hyg').onchange=e=>{const id=e.target.dataset.h;if(id)daySet('hyg',id,e.target.checked)};
+$('#rList').onclick=ev=>{
+  const c=ev.target.closest('.ex');if(!c)return;const id=c.dataset.id,e=EX.find(x=>x.id===id);
+  if(ev.target.classList.contains('chk')){daySet('routine',id,!dayGet('routine').includes(id));renderRoutine()}
+  if(ev.target.classList.contains('go')){
+    clearInterval(timer);
+    if(tId===id){tId=null;renderRoutine();return}
+    tId=id;tLeft=e.m*60;
+    timer=setInterval(()=>{tLeft--;const el=document.querySelector('.ex[data-id="'+id+'"] .timer');if(el)el.textContent=fmt(Math.max(0,tLeft));
+      if(tLeft<=0){clearInterval(timer);tId=null;daySet('routine',id,true);renderRoutine()}},1000);
+    renderRoutine();
+  }
+};
+
+/* ---------- VFE ---------- */
+const NF={C:-9,D:-7,E:-5,F:-4,G:-2};
+const nfreq=n=>440*2**((NF[n]-(S.sex==='m'?12:0))/12);
+const VFE=[
+  {n:1,t:'1. 준비 운동',how:'"이―"를 정해진 음(F) 하나로, 최대한 작고 부드럽게, 숨이 다할 때까지 길게 내요. 입 앞쪽에 소리를 모으는 느낌으로.',timed:true},
+  {n:2,t:'2. 늘이기',how:'"노올―"(영어 knoll처럼, 입술을 동그랗게)로 가장 낮은 편한 음에서 가장 높은 음까지 천천히 미끄러져 올라가요. 끝에서 목이 긁히는 소리(보컬 프라이)가 나지 않게 하세요.'},
+  {n:3,t:'3. 줄이기',how:'"노올―"로 편한 높은 음에서 가장 낮은 음까지 천천히 내려와요. 맨 아래에서 소리가 지글거리기 전에 멈추세요.'},
+  {n:4,t:'4. 힘 기르기',how:'"오올―"을 C, D, E, F, G 다섯 음에서 하나씩, 작고 부드럽게 최대한 길게 내요. 각 음 시간을 재요. 높거나 낮아 힘들면 음 하나 정도 옮겨도 괜찮아요.',timed:true}
+];
+let vStep=1,vNote='C',vBusy=false;
+function vfeGoal(){if(S.goal>0)return{v:S.goal,src:'설정에서 정한 값'};const s=store.get('hist',[]).filter(e=>e.k==='s');if(!s.length)return{v:0,src:'측정 탭에서 "스―"를 재면 자동으로 정해져요'};const l=s[s.length-1];return{v:l.mpt,src:l.d+' "스―" 기록'}}
+function vReps(){return store.get('vreps',{})[today()]||{}}
+function addRep(n){const r=store.get('vreps',{}),d=r[today()]||{};d[n]=(d[n]||0)+1;r[today()]=d;store.set('vreps',r)}
+function renderVfe(){
+  const gl=vfeGoal();$('#vGoal').textContent=gl.v?gl.v+'초':'아직 없음';$('#vGoalSrc').textContent=gl.src;
+  $('#vSteps').innerHTML=VFE.map(v=>'<button data-v="'+v.n+'" class="'+(v.n===vStep?'sel':'')+'">'+v.t+'</button>').join('');
+  const v=VFE[vStep-1],tf=vStep===1?nfreq('F'):vStep===4?nfreq(vNote):0;
+  let h='<h3>'+v.t+'</h3><p>'+v.how+'</p>';
+  if(vStep===4)h+='<div class="row">'+Object.keys(NF).map(n=>'<button data-n="'+n+'" class="'+(n===vNote?'sel':'')+'">'+n+' · '+Math.round(nfreq(n))+'Hz</button>').join('')+'</div>';
+  if(tf)h+='<p class="muted">목표 음: '+(vStep===1?'F':vNote)+(S.sex==='m'?'3':'4')+' ('+Math.round(tf)+'Hz). 소리 듣기를 누르면 기준 음이 나온 뒤 측정이 준비돼요.</p><div class="tuner" id="vTun"><span></span><i></i></div><div class="muted" id="vCent" style="text-align:center">음높이를 맞춰 보세요 (가운데 초록 구간이 ±50센트)</div>';
+  h+='<div class="big" id="vTime">'+(v.timed?'0.0':'–')+'<small>'+(v.timed?'초':'')+'</small></div><div class="phase" id="vPhase"></div><div class="trials" id="vRes"></div>';
+  h+='<div class="row" style="justify-content:center">'+(tf?'<button id="vTone">소리 듣기</button>':'')+'<button class="pri" id="vGo">시작</button></div>';
+  $('#vPanel').innerHTML=h;
+  const r=vReps();$('#vToday').innerHTML=VFE.map(v=>'<span>'+v.t+': <b>'+(r[v.n]||0)+'</b>/4회</span>').join('');
+  if(tf)$('#vTone').onclick=()=>{playTone(tf,1.5)};
+  $('#vGo').onclick=()=>{if(vBusy){vCancel();return}vStart(tf)};
+}
+function vCancel(){stopMeasure();vBusy=false;renderVfe()}
+$('#vSteps').onclick=e=>{const n=e.target.dataset.v;if(!n)return;if(vBusy){stopMeasure();vBusy=false}vStep=+n;renderVfe()};
+$('#vPanel').addEventListener('click',e=>{const n=e.target.dataset&&e.target.dataset.n;if(n){if(vBusy){stopMeasure();vBusy=false}vNote=n;renderVfe()}});
+async function vStart(tf){
+  if(!await startMic())return;
+  vBusy=true;$('#vGo').textContent='멈추기';
+  const ign=tf?playTone(tf,1.5):0;
+  $('#vPhase').textContent=tf?'기준 음을 듣고, 끝나면 같은 음으로 시작하세요':'준비됐어요. 시작하세요';
+  const goal=vfeGoal().v,timed=VFE[vStep-1].timed;
+  measure('voiced',(t,f)=>{
+    if(timed&&R.phase==='voice')$('#vTime').firstChild.textContent=t.toFixed(1);
+    if(!timed&&R.phase==='voice'&&f)$('#vTime').firstChild.textContent=Math.round(f);
+    if(tf&&f){const c=cents(f,tf),tun=$('#vTun');if(tun){tun.querySelector('i').style.left=(50+Math.max(-50,Math.min(50,c/4)))+'%';tun.classList.toggle('ok',Math.abs(c)<=50)}$('#vCent').textContent=(c>0?'+':'')+Math.round(c)+'센트 '+(Math.abs(c)<=50?'· 잘 맞아요':c>0?'· 조금 높아요':'· 조금 낮아요')}
+    if(R.phase==='voice')$('#vPhase').textContent=timed&&goal&&t>=goal?'목표 시간을 넘겼어요!':'좋아요, 부드럽게 유지하세요';
+  },res=>{
+    vBusy=false;$('#vGo').textContent='다시 시작';addRep(vStep);
+    let msg;
+    if(timed){
+      $('#vTime').firstChild.textContent=res.sec.toFixed(1);
+      const off=res.f0&&tf?Math.round(cents(res.f0,tf)):null;
+      msg=res.sec.toFixed(1)+'초'+(goal?' (목표의 '+Math.round(res.sec/goal*100)+'%)':'')+(off!==null?' · 평균 '+(off>0?'+':'')+off+'센트':'');
+      const L=store.get('vfe',[]);L.push({d:today(),ex:vStep,note:vStep===1?'F':vNote,sec:res.sec,f0:res.f0});store.set('vfe',L);
+    }else{
+      $('#vTime').firstChild.textContent=res.lo&&res.hi?Math.round(12*Math.log2(res.hi/res.lo)):'–';$('#vTime').lastChild.textContent='반음';
+      msg=res.lo?'음역 '+res.lo+'–'+res.hi+'Hz ('+note(res.lo)+'–'+note(res.hi)+')':'소리가 짧아 음역을 재지 못했어요';
+    }
+    $('#vPhase').textContent='기록했어요. 숨을 고르고 한 번 더 해보세요';
+    const d=document.createElement('div');d.textContent=msg;$('#vRes').appendChild(d);
+    const r=vReps();$('#vToday').innerHTML=VFE.map(v=>'<span>'+v.t+': <b>'+(r[v.n]||0)+'</b>/4회</span>').join('');
+  },ign);
+}
+
+/* ---------- 기록 ---------- */
+const hsvg=$('#hsvg');
+function vfeDays(){
+  const L=store.get('vfe',[]),m={};
+  for(const e of L){const d=m[e.d]||(m[e.d]={d:e.d,e1:0,e4:[],n:0});d.n++;if(e.ex===1)d.e1=Math.max(d.e1,e.sec);else d.e4.push(e)}
+  return Object.values(m).sort((a,b)=>a.d<b.d?-1:1);
+}
+function renderHist(){
+  const h=store.get('hist',[]),r=store.get('routine',{});
+  $('#hBody').innerHTML=h.length?h.map((e,i)=>({e,i})).reverse().map(({e,i})=>'<tr><td>'+esc(e.d)+'</td><td>'+(e.k==='s'?'스':'아')+'</td><td>'+esc(e.mpt)+'초</td><td>'+(e.f0?esc(e.f0)+'Hz':'–')+'</td><td>'+(e.f0?esc(e.sd):'–')+'</td><td>'+((r[e.d]||[]).length)+'/'+EX.length+'</td><td><button data-del="'+i+'">삭제</button></td></tr>').join(''):'<tr><td colspan="7" class="muted">아직 기록이 없어요. 측정 탭에서 첫 기록을 저장해 보세요.</td></tr>';
+  const vd=vfeDays();
+  $('#vBody').innerHTML=vd.length?vd.slice().reverse().map(d=>{const avg=d.e4.length?(d.e4.reduce((a,b)=>a+b.sec,0)/d.e4.length).toFixed(1)+'초':'–';const notes=[...new Set(d.e4.map(e=>e.note))].join(' ');return '<tr><td>'+esc(d.d)+'</td><td>'+(d.e1?d.e1+'초':'–')+'</td><td>'+avg+'</td><td>'+esc(notes||'–')+'</td><td>'+d.n+'</td></tr>'}).join(''):'<tr><td colspan="5" class="muted">발성기능운동 탭에서 1번과 4번을 하면 기록돼요.</td></tr>';
+  drawHist();
+}
+function drawHist(){
+  const W=hsvg.clientWidth,H=hsvg.clientHeight;if(!W)return;
+  hsvg.setAttribute('viewBox','0 0 '+W+' '+H);
+  const a=store.get('hist',[]).filter(e=>e.k!=='s').map(e=>({d:e.d,v:e.mpt})),b=vfeDays().filter(d=>d.e1).map(d=>({d:d.d,v:d.e1}));
+  if(!a.length&&!b.length){hsvg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" text-anchor="middle" fill="var(--sub)" font-size="14">기록이 쌓이면 여기에 변화가 그려져요</text>';return}
+  const days=[...new Set([...a,...b].map(p=>p.d))].sort(),ix=d=>days.indexOf(d);
+  const L=40,Rr=W-16,T=14,B=H-28,mx=Math.max(20,...a.map(p=>p.v),...b.map(p=>p.v))*1.1;
+  const x=i=>days.length===1?(L+Rr)/2:L+(Rr-L)*i/(days.length-1),y=v=>B-(B-T)*v/mx;
+  let s='';
+  for(let v=0;v<=mx;v+=mx>40?10:5)s+='<line x1="'+L+'" x2="'+Rr+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end" font-size="12" fill="var(--sub)">'+v+'</text>';
+  const goal=vfeGoal().v;
+  if(goal)s+='<line x1="'+L+'" x2="'+Rr+'" y1="'+y(goal)+'" y2="'+y(goal)+'" stroke="var(--acc)" stroke-dasharray="4 4"/><text x="'+Rr+'" y="'+(y(goal)-5)+'" text-anchor="end" font-size="12" fill="var(--acc)">VFE 목표 '+goal+'초</text>';
+  const ser=(pts,c)=>pts.length?'<polyline fill="none" stroke="'+c+'" stroke-width="2.5" points="'+pts.map(p=>x(ix(p.d))+','+y(p.v)).join(' ')+'"/>'+pts.map(p=>'<circle cx="'+x(ix(p.d))+'" cy="'+y(p.v)+'" r="4" fill="'+c+'"/>').join(''):'';
+  s+=ser(a,'var(--pitch)')+ser(b,'var(--acc)');
+  const step=Math.max(1,Math.ceil(days.length/(W<520?3:6)));
+  s+=days.map((d,i)=>i%step&&i!==days.length-1?'':'<text x="'+x(i)+'" y="'+(H-8)+'" text-anchor="middle" font-size="12" fill="var(--sub)">'+esc(d.slice(5))+'</text>').join('');
+  hsvg.innerHTML=s;
+}
+const hObs=new ResizeObserver(drawHist);hObs.observe(hsvg);
+$('#hBody').onclick=ev=>{const i=ev.target.dataset.del;if(i===undefined)return;const h=store.get('hist',[]);h.splice(+i,1);store.set('hist',h);renderHist()};
+$('#csv').onclick=()=>{
+  const h=store.get('hist',[]),v=store.get('vfe',[]);
+  const t='type,date,task,seconds,mean_f0_hz,pitch_sd_semitone\n'+h.map(e=>['mpt',e.d,e.k==='s'?'s':'a',e.mpt,e.f0||'',e.f0?e.sd:''].join(',')).join('\n')+'\n'+v.map(e=>['vfe',e.d,'ex'+e.ex+'_'+e.note,e.sec,e.f0||'',''].join(',')).join('\n');
+  download('voice-history.csv','﻿'+t,'text/csv');
+};
+$('#bOut').onclick=()=>{const o={};['settings','hist','vfe','vreps','routine','hyg'].forEach(k=>o[k]=store.get(k,null));download('voice-backup-'+today()+'.json',JSON.stringify({app:'voice-trainer',v:2,data:o}),'application/json')};
+$('#bIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.app!=='voice-trainer')throw 0;Object.entries(j.data).forEach(([k,v])=>{if(v!==null)store.set(k,v)});location.reload()}catch(x){$('#hConfirm').textContent='이 파일은 이 앱의 백업 파일이 아니에요.'}})};
+$('#hClear').onclick=()=>{$('#hConfirm').innerHTML='정말 모두 지울까요? <button id="hYes">지우기</button> <button id="hNo">취소</button>';
+  $('#hYes').onclick=()=>{['hist','vfe','vreps'].forEach(k=>store.set(k,[]));store.set('vreps',{});$('#hConfirm').innerHTML='';renderHist()};$('#hNo').onclick=()=>$('#hConfirm').innerHTML=''};
+
+/* ---------- 설정 ---------- */
+function fillSet(){$('#lo').value=S.lo;$('#hi').value=S.hi;$('#tdb').value=S.db;$('#vsex').value=S.sex;$('#vgoal').value=S.goal}
+function saveSet(){
+  const lo=+$('#lo').value,hi=+$('#hi').value,db=+$('#tdb').value,gl=+$('#vgoal').value;
+  if(lo>=50&&hi>lo&&hi<=800){S.lo=lo;S.hi=hi}if(db>=-70&&db<=0)S.db=db;if(gl>=0&&gl<=60)S.goal=gl;S.sex=$('#vsex').value;
+  store.set('settings',S);draw(performance.now()/1000);
+}
+['#lo','#hi','#tdb'].forEach(k=>$(k).onchange=()=>{$('#preset').value='';saveSet()});
+['#vsex','#vgoal'].forEach(k=>$(k).onchange=saveSet);
+$('#preset').onchange=e=>{if(!e.target.value)return;const[a,b]=e.target.value.split(',');$('#lo').value=a;$('#hi').value=b;saveSet()};
+
+fillSet();renderRoutine();setMode('a');
+}
+</script>
+</body>
+</html>
