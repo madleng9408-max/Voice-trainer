@@ -267,6 +267,37 @@
     return res;
   }
 
-  const api = { analyze, cpps, hnr, perturbation, ltas, quality, track, decimate, fft };
+  /* 과제별 발성 특성: 유성음 비율, 최장 지속, 끊김, 옥타브 점프(갈라짐), 허밍 등의 맑기 */
+  function profile(x, sr, noiseRms) {
+    const tr = track(x, sr, 60, 600);
+    let pk = 0; for (const t of tr) if (t.rms > pk) pk = t.rms;
+    const thr = Math.max(pk * 0.1, (noiseRms || 0) * 5.6);
+    let en = 0, vo = 0;
+    for (const t of tr) if (t.rms > thr) { en++; if (t.f > 0) vo++; }
+    const run = (pred, gap) => {
+      let best = { len: 0, a: 0, b: 0 }, s = -1, last = -1;
+      for (let i = 0; i < tr.length; i++) {
+        if (pred(tr[i])) { if (s < 0 || i - last > gap) s = i; last = i; if (last - s + 1 > best.len) best = { len: last - s + 1, a: s, b: last }; }
+      }
+      return best;
+    };
+    const rv = run(t => t.f > 0 && t.rms > thr, 15), re = run(t => t.rms > thr, 15);
+    let breaks = 0, gapLen = 0, fv = -1, lv = -1;
+    tr.forEach((t, i) => { if (t.f > 0 && t.rms > thr) { if (fv < 0) fv = i; lv = i; } });
+    for (let i = Math.max(fv, 0); i <= lv; i++) {
+      if (!(tr[i].f > 0 && tr[i].rms > thr)) gapLen++; else { if (gapLen >= 5 && gapLen <= 60) breaks++; gapLen = 0; }
+    }
+    const fs = tr.slice(rv.a, rv.b + 1).filter(t => t.f > 0).map(t => t.f), m = median(fs);
+    const oct = fs.length ? fs.filter(f => { const r = f / m; return (r > 0.45 && r < 0.56) || (r > 1.8 && r < 2.2); }).length / fs.length : 0;
+    const V = voicedSegments(x, sr, 60, 600, 0);
+    return {
+      voicedRatio: en ? vo / en : 0, voicedSec: vo * 0.01, energySec: en * 0.01,
+      longestVoiced: rv.len * 0.01, longestEnergy: re.len * 0.01,
+      breaks, octave: oct, f0: m,
+      cpps: V.x.length > sr * 0.8 ? cpps(V.x, sr) : NaN
+    };
+  }
+
+  const api = { analyze, profile, cpps, hnr, perturbation, ltas, quality, track, decimate, fft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Acoustic = api;
 })(typeof self !== 'undefined' ? self : this);

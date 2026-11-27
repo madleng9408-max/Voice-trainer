@@ -188,7 +188,12 @@ input[type=range]{width:100%;min-height:44px;accent-color:var(--acc)}
   </div>
   <div class="card gap"><h3>먼저, 이런 증상이 있나요?</h3><p class="muted">하나라도 있으면 자가 훈련보다 진료가 먼저예요.</p><div id="cRed"></div></div>
   <div class="card gap"><h3>최근 한 달 동안의 내 목소리</h3><div id="cQ"></div></div>
-  <div class="row gap"><button class="pri" id="cGo">결과 보기</button><span class="muted" id="cMsg"></span></div>
+  <div class="row gap"><button class="pri" id="cGo">설문 결과 보기</button><span class="muted" id="cMsg"></span></div>
+  <div class="card gap">
+    <h3>소리 검사: 내시경 대신 마이크로 찾는 단서</h3>
+    <p class="muted">임상에서 쓰는 간단한 발성 과제들을 녹음해, 성대 구조 문제와 기능적 문제를 가르는 데 도움이 되는 단서를 찾아요. 과제 사이의 차이(기침은 되는데 말은 안 되는지), 짧은 연습에 바로 좋아지는지, "스―"와 "즈―"의 길이 차이 같은 것들이에요. 설문과 함께 하면 두 결과를 합쳐서 판단해요.</p>
+    <div id="ctBox"></div>
+  </div>
   <div class="card gap" id="cRes" hidden></div>
 </section>
 
@@ -704,10 +709,10 @@ $('#csv').onclick=()=>{
   const t='type,date,task,seconds,mean_f0_hz,pitch_sd_semitone\n'+h.map(e=>['mpt',e.d,e.k==='s'?'s':'a',e.mpt,e.f0||'',e.f0?e.sd:''].join(',')).join('\n')+'\n'+v.map(e=>['vfe',e.d,'ex'+e.ex+'_'+e.note,e.sec,e.f0||'',''].join(',')).join('\n');
   download('voice-history.csv','﻿'+t,'text/csv');
 };
-$('#bOut').onclick=()=>{const o={};['settings','hist','vfe','vreps','routine','hyg','aq','fat','check','env'].forEach(k=>o[k]=store.get(k,null));download('voice-backup-'+today()+'.json',JSON.stringify({app:'voice-trainer',v:3,data:o}),'application/json')};
+$('#bOut').onclick=()=>{const o={};['settings','hist','vfe','vreps','routine','hyg','aq','fat','check','acheck','env'].forEach(k=>o[k]=store.get(k,null));download('voice-backup-'+today()+'.json',JSON.stringify({app:'voice-trainer',v:3,data:o}),'application/json')};
 $('#bIn').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const j=JSON.parse(t);if(j.app!=='voice-trainer')throw 0;Object.entries(j.data).forEach(([k,v])=>{if(v!==null)store.set(k,v)});location.reload()}catch(x){$('#hConfirm').textContent='이 파일은 이 앱의 백업 파일이 아니에요.'}})};
 $('#hClear').onclick=()=>{$('#hConfirm').innerHTML='정말 모두 지울까요? <button id="hYes">지우기</button> <button id="hNo">취소</button>';
-  $('#hYes').onclick=()=>{['hist','vfe','vreps','aq','fat','check'].forEach(k=>store.set(k,[]));store.set('vreps',{});$('#hConfirm').innerHTML='';renderHist()};$('#hNo').onclick=()=>$('#hConfirm').innerHTML=''};
+  $('#hYes').onclick=()=>{['hist','vfe','vreps','aq','fat','check','acheck'].forEach(k=>store.set(k,[]));store.set('vreps',{});$('#hConfirm').innerHTML='';renderHist()};$('#hNo').onclick=()=>$('#hConfirm').innerHTML=''};
 
 /* ---------- 공통: 선 그래프 ---------- */
 function lineChart(svg,series,opt){
@@ -776,7 +781,8 @@ function renderCheck(){
   $('#cRed').innerHTML=RED.map(([id,t])=>'<label class="chk"><input type="checkbox" data-r="'+id+'"><span>'+t+'</span></label>').join('');
   $('#cQ').innerHTML=CQ.map(([id,t],i)=>'<div class="q"><p>'+(i+1)+'. '+t+'</p><div class="opts">'+['아니에요','가끔','자주'].map((l,v)=>'<label><input type="radio" name="q_'+id+'" value="'+v+'">'+l+'</label>').join('')+'</div></div>').join('');
   if(last&&last.ans){Object.entries(last.ans).forEach(([k,v])=>{const el=document.querySelector('input[name="q_'+k+'"][value="'+v+'"]');if(el)el.checked=true});(last.red||[]).forEach(k=>{const el=document.querySelector('[data-r="'+k+'"]');if(el)el.checked=true})}
-  if(last&&!$('#cRes').dataset.shown)showCheck(last);
+  if(CTS.i<0)ctRender();
+  showCheck();
 }
 $('#cGo').onclick=()=>{
   const ans={};let miss=0;
@@ -785,23 +791,124 @@ $('#cGo').onclick=()=>{
   $('#cMsg').textContent='';
   const red=[...document.querySelectorAll('[data-r]:checked')].map(e=>e.dataset.r);
   const sc={};['O','M','P','F'].forEach(k=>{let a=0,m=0;CQ.forEach(([id,,w])=>{if(w[k]){a+=ans[id]*w[k];m+=2*w[k]}});sc[k]=Math.round(a/m*100)});
-  const rec={d:today(),ans,red,sc};
-  const L=store.get('check',[]);L.push(rec);store.set('check',L);
-  showCheck(rec);
+  const L=store.get('check',[]);L.push({d:today(),ans,red,sc});store.set('check',L);
+  showCheck(true);
 };
-function showCheck(r){
-  const box=$('#cRes');box.hidden=false;box.dataset.shown=1;
-  const main=['O','M','P'].sort((a,b)=>r.sc[b]-r.sc[a]),top=main[0],second=main[1];
+function showCheck(scroll){
+  const q=store.get('check',[]).slice(-1)[0],a=store.get('acheck',[]).slice(-1)[0],box=$('#cRes');
+  if(!q&&!a){box.hidden=true;return}
+  box.hidden=false;
+  const sc={};['O','M','P'].forEach(k=>sc[k]=q&&a?Math.round((q.sc[k]+a.sc[k])/2):(q||a).sc[k]);sc.F=q?q.sc.F:0;
+  const main=['O','M','P'].sort((x,y)=>sc[y]-sc[x]),top=main[0],second=main[1];
   let head,plan=null;
-  if(r.sc[top]<20&&r.sc.F<25){head='<h2>뚜렷한 패턴이 보이지 않아요</h2><p>지금은 큰 문제 신호가 적어요. 오늘의 루틴과 음성위생으로 예방 관리를 이어 가세요.</p>'}
-  else if(r.sc[top]<20){plan='F';head='<h2>'+PLAN.F.name+'</h2><p>'+PLAN.F.desc+'</p>'}
-  else{plan=top;const mixed=r.sc[top]-r.sc[second]<10&&r.sc[second]>=20;
+  if(sc[top]<20&&sc.F<25){head='<h2>뚜렷한 패턴이 보이지 않아요</h2><p>지금은 큰 문제 신호가 적어요. 오늘의 루틴과 음성위생으로 예방 관리를 이어 가세요.</p>'}
+  else if(sc[top]<20){plan='F';head='<h2>'+PLAN.F.name+'</h2><p>'+PLAN.F.desc+'</p>'}
+  else{plan=top;const mixed=sc[top]-sc[second]<10&&sc[second]>=20;
     head='<h2>'+PLAN[top].name+(mixed?' (+ '+PLAN[second].short+' 경향도 비슷하게 높음)':'')+'</h2><p>'+PLAN[top].desc+'</p>'+(mixed?'<p class="muted">두 경향이 비슷하게 나왔어요. 실제로도 함께 있는 경우가 많아요. 아래 계획을 따르되, '+PLAN[second].short+' 쪽 운동도 함께 해 보세요.</p>':'')}
-  const redBox=r.red&&r.red.length?'<div class="card warn" style="margin-bottom:14px"><h3>먼저 이비인후과 진료를 받으세요</h3><p>위험 신호가 '+r.red.length+'개 있어요: '+r.red.map(k=>RED.find(x=>x[0]===k)[1]).map(esc).join(', ')+'. 이런 증상은 성대나 주변 조직의 변화일 수 있어 자가 훈련보다 확인이 먼저예요. 아래 결과는 참고로만 보세요.</p></div>':'';
-  const bars=['O','M','P','F'].map(k=>'<div class="row" style="justify-content:space-between"><span>'+PLAN[k].short+(k==='F'?' (추가 지표)':'')+'</span><b>'+r.sc[k]+'%</b></div><div class="bar'+(k===plan?' top':'')+'"><i style="width:'+r.sc[k]+'%"></i></div>').join('');
-  const steps=plan?'<h3>나에게 맞는 계획</h3><ol>'+PLAN[plan].steps.map(s=>'<li>'+s+'</li>').join('')+'</ol><div class="row"><button class="pri" id="cApply">이 계획으로 루틴 맞추기</button><button id="cToAq">음질 분석으로 확인하기</button></div>':'';
-  box.innerHTML=redBox+head+'<div class="gap">'+bars+'</div><p class="muted">막대는 해당 경향과 관련된 문항에 얼마나 많이 해당하는지를 보여줘요(점검일 '+esc(r.d)+'). 진단 결과가 아니에요.</p>'+steps;
-  if(plan){$('#cApply').onclick=()=>{S.plan=plan;store.set('settings',S);renderRoutine();show('routine')};$('#cToAq').onclick=()=>show('aq')}
+  const reds=[...((q&&q.red)||[]).map(k=>RED.find(x=>x[0]===k)[1]),...((a&&a.flags)||[])];
+  const redBox=reds.length?'<div class="card warn" style="margin-bottom:14px"><h3>먼저 이비인후과 진료를 받으세요</h3><ul>'+reds.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul><p>이런 신호는 자가 훈련보다 확인이 먼저예요. 아래 결과는 참고로만 보세요.</p></div>':'';
+  const src=q&&a?'설문 '+esc(q.d)+' + 소리 검사 '+esc(a.d)+'를 반씩 합친 점수예요.':q?'설문만으로 낸 점수예요. 아래 소리 검사를 하면 녹음 단서까지 합쳐서 판단해요.':'소리 검사만으로 낸 점수예요. 위 설문도 하면 증상까지 합쳐서 판단해요.';
+  const bars=['O','M','P'].concat(q?['F']:[]).map(k=>'<div class="row" style="justify-content:space-between"><span>'+PLAN[k].short+(k==='F'?' (추가 지표)':'')+'</span><span><b>'+sc[k]+'%</b>'+(q&&a&&k!=='F'?' <span class="muted" style="font-size:13px">설문 '+q.sc[k]+' · 소리 '+a.sc[k]+'</span>':'')+'</span></div><div class="bar'+(k===plan?' top':'')+'"><i style="width:'+sc[k]+'%"></i></div>').join('');
+  const ev=a?'<h3 class="gap">소리 검사에서 나온 단서</h3>'+a.ev.map(e=>'<div class="find"><p>'+(e.dir==='none'?'':'<span class="badge '+(e.dir==='O'?'bad':e.dir==='M'?'mid':e.dir==='P'?'good':'')+'">'+(e.dir==='mixed'?'원인 불문':PLAN[e.dir]?PLAN[e.dir].short+' 쪽':'')+'</span> ')+e.txt+'</p></div>').join(''):'';
+  const steps=plan?'<h3 class="gap">나에게 맞는 계획</h3><ol>'+PLAN[plan].steps.map(s=>'<li>'+s+'</li>').join('')+'</ol><div class="row"><button class="pri" id="cApply">이 계획으로 루틴 맞추기</button></div>':'';
+  box.innerHTML=redBox+head+'<div class="gap">'+bars+'</div><p class="muted">'+src+' 막대는 각 경향과 관련된 단서가 얼마나 많은지를 보여줘요. 진단 결과가 아니에요.</p>'+ev+steps;
+  if(plan)$('#cApply').onclick=()=>{S.plan=plan;store.set('settings',S);renderRoutine();show('routine')};
+  if(scroll)box.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+/* ---------- 소리 검사 (내시경 없이 마이크로 찾는 단서) ---------- */
+const CT=[
+  {id:'a',t:'편한 "아―"',ins:'편한 높이와 크기로 "아―"를 5초 동안 내세요.',mode:'fixed',sec:5},
+  {id:'mpt',t:'최대한 긴 "아―"',ins:'숨을 크게 들이마시고 "아―"를 최대한 길게 내세요. 소리가 끝나면 자동으로 멈춰요.',mode:'auto',max:45},
+  {id:'s',t:'최대한 긴 "스―"',ins:'숨을 크게 들이마시고 작고 가늘게 "스―"를 최대한 길게 내세요.',mode:'auto',max:45,noise:true},
+  {id:'z',t:'최대한 긴 "즈―"',ins:'같은 방법으로 "즈―"를 최대한 길게 내세요. 목에 손을 대면 떨림이 느껴지는 소리예요.',mode:'auto',max:45},
+  {id:'hum',t:'허밍',ins:'입을 다물고 편하게 "음―"을 4초 동안 내세요.',mode:'fixed',sec:4},
+  {id:'cough',t:'기침·웃음 소리',ins:'가볍게 "음흠" 두 번, 이어서 "하하하" 웃음소리를 내세요. 세게 하지 마세요.',mode:'fixed',sec:5},
+  {id:'read',t:'문장 읽기',ins:'평소 말하듯 읽고 끝나면 "녹음 끝내기"를 누르세요: <b>우리 마을 앞에는 맑은 냇물이 흐르고, 아이들은 물가에서 노래를 부르며 놀아요.</b>',mode:'manual',max:15},
+  {id:'stim',t:'빨대 발성 1분 뒤 "아―"',ins:'빨대를 가볍게 물고 1분 동안 편하게 "우―"를 내세요(빨대가 없으면 입을 다물고 "음―"). 타이머가 끝나면 이어서 편한 "아―"를 5초 녹음해요.',mode:'stim',sec:5,prep:60}
+];
+const CTS={i:-1,noise:null,rec:{},busy:false,prepT:null};
+function ctRender(){
+  const b=$('#ctBox');
+  if(CTS.i<0){b.innerHTML='<p>8가지 소리를 차례로 녹음해서 원인을 가리는 단서를 찾아요. 4분 정도 걸리고, 조용한 곳에서 같은 거리로 하세요.</p><ol class="muted" style="font-size:15px">'+CT.map(c=>'<li>'+c.t+'</li>').join('')+'</ol><div class="row"><button class="pri" id="ctStart">소리 검사 시작</button></div>';$('#ctStart').onclick=ctBegin;return}
+  if(CTS.i>=CT.length){b.innerHTML='<p>녹음을 모두 마쳤어요. 분석하고 있어요…</p>';return}
+  const c=CT[CTS.i],got=CTS.rec[c.id];
+  b.innerHTML='<div class="row" style="justify-content:space-between"><b>'+(CTS.i+1)+'/'+CT.length+' · '+c.t+'</b><span class="muted">'+CT.map((x,i)=>i<CTS.i?'●':i===CTS.i?'◉':'○').join(' ')+'</span></div><p>'+c.ins+'</p><div class="big" id="ctBig">'+(got?'완료':'준비')+'</div><div class="phase" id="ctPh">'+(got?'녹음했어요. 다음으로 넘어가거나 다시 녹음하세요.':'')+'</div>'+
+    '<div class="row center"><button class="pri" id="ctRec">'+(got?'다시 녹음':c.mode==='stim'?'1분 타이머 시작':'녹음 시작')+'</button>'+(got?'<button class="pri" id="ctNext">'+(CTS.i===CT.length-1?'분석하기':'다음')+'</button><button id="ctPlay">다시 듣기</button>':'<button id="ctSkip">건너뛰기</button>')+'</div>';
+  $('#ctRec').onclick=ctRecord;
+  if(got){$('#ctNext').onclick=()=>{CTS.i++;CTS.i>=CT.length?ctFinish():ctRender()};$('#ctPlay').onclick=()=>playBuf(got)}else $('#ctSkip').onclick=()=>{CTS.i++;CTS.i>=CT.length?ctFinish():ctRender()};
+}
+async function ctBegin(){
+  if(!await startMic())return;
+  CTS.rec={};CTS.i=-1;$('#ctBox').innerHTML='<div class="big">쉿</div><p class="phase">조용히 해 주세요. 주변 소음을 재고 있어요 (1.5초)</p>';
+  startRec(1.5,null,nz=>{CTS.noise=nz.subarray(Math.round(ctx.sampleRate*0.3));CTS.i=0;ctRender()});
+}
+function ctRecord(){
+  const c=CT[CTS.i];
+  if(CTS.busy){if(CTS.prepT){clearInterval(CTS.prepT);CTS.prepT=null;CTS.busy=false;ctRender();return}stopRec();return}
+  CTS.busy=true;$('#ctRec').textContent=c.mode==='stim'?'바로 녹음':'멈추기';
+  const sk=$('#ctSkip')||$('#ctNext');if(sk)sk.disabled=true;
+  const nDb=rmsDb(CTS.noise||new Float32Array(1));
+  const done=v=>{CTS.busy=false;CTS.rec[c.id]=v;ctRender()};
+  const go=()=>{
+    $('#ctRec').textContent=c.mode==='manual'?'녹음 끝내기':'멈추기';
+    $('#ctPh').textContent=c.mode==='auto'?'소리를 내세요. 끝나면 자동으로 멈춰요':c.mode==='manual'?'문장을 읽으세요':'소리를 내세요';
+    let started=0,lastOn=0;
+    startRec(c.mode==='auto'||c.mode==='manual'?c.max:c.sec,t=>{
+      const now=performance.now(),on=c.noise?curDb>nDb+15:curF>0;
+      if(on){if(!started)started=now;lastOn=now}
+      $('#ctBig').textContent=c.mode==='auto'?(started?((lastOn-started)/1000).toFixed(1)+'초':'대기'):c.mode==='manual'?t.toFixed(0)+'초':Math.max(0,c.sec-t).toFixed(1);
+      if(c.mode==='auto'&&started&&now-lastOn>700)stopRec();
+    },done);
+  };
+  if(c.mode==='stim'){
+    let left=c.prep;$('#ctBig').textContent=fmt(left);$('#ctPh').textContent='빨대로 "우―" 하세요';
+    CTS.prepT=setInterval(()=>{left--;$('#ctBig').textContent=fmt(Math.max(0,left));if(left<=0){clearInterval(CTS.prepT);CTS.prepT=null;go()}},1000);
+    $('#ctRec').onclick=()=>{if(CTS.prepT){clearInterval(CTS.prepT);CTS.prepT=null;go();$('#ctRec').onclick=ctRecord}else stopRec()};
+  }else go();
+}
+async function ctFinish(){
+  ctRender();
+  const sr=ctx.sampleRate,R=CTS.rec,nz=CTS.noise,nr=Math.sqrt(Math.pow(10,rmsDb(nz||new Float32Array(1))/10));
+  const A1=R.a?await runAnalysis({vowel:R.a,speech:null,noise:nz,sr}):null,A2=R.stim?await runAnalysis({vowel:R.stim,speech:null,noise:nz,sr}):null;
+  const P={};['a','mpt','s','z','hum','cough','read','stim'].forEach(k=>{if(R[k])P[k]=Acoustic.profile(R[k],sr,nr)});
+  const res=ctEvidence(A1,A2,P);
+  const L=store.get('acheck',[]);L.push(res);store.set('acheck',L);
+  CTS.i=-1;ctRender();showCheck(true);
+}
+function ctEvidence(a,st,P){
+  const E=[],flags=[],m={},add=(dir,txt,w)=>E.push({dir,txt,w:w||{}});
+  const ok=a&&a.ok,poor=ok&&(a.cppsVowel<19||a.hnr<12);
+  if(ok){m.cpps=+f2(a.cppsVowel);m.hnr=+f2(a.hnr);
+    if(poor)add('mixed','편한 "아―"의 맑기(CPPS '+f1(a.cppsVowel)+')나 배음 대비 잡음(HNR '+f1(a.hnr)+'dB)이 낮아 목소리 질이 떨어져 있어요. 원인과 상관없이 나타나는 일반 신호예요.',{O:1,M:1});
+    else add('none','편한 "아―"의 음질은 비교적 안정적이에요 (CPPS '+f1(a.cppsVowel)+', HNR '+f1(a.hnr)+'dB).')}
+  else if(P.a)add('none',P.a.breaks>=2?'편한 "아―"가 자주 끊겨서 음질 수치를 계산하지 못했어요. 끊김 자체는 아래 단서에 반영했어요.':'편한 "아―"를 분석하지 못했어요. 소리가 너무 짧거나 작았을 수 있어요.');
+  if(P.s&&P.z&&P.s.longestEnergy>0.5&&P.z.longestVoiced>0.5){
+    const sz=P.s.longestEnergy/P.z.longestVoiced;m.sz=+sz.toFixed(2);m.s=+P.s.longestEnergy.toFixed(1);m.z=+P.z.longestVoiced.toFixed(1);
+    if(sz>1.4)add('O','s/z 비율 '+sz.toFixed(2)+' ("스―" '+m.s+'초, "즈―" '+m.z+'초): "즈―"가 훨씬 짧아요. 성대 가장자리에 결절·폴립처럼 덩어리가 생기면 이렇게 나오는 경우가 많다고 보고됐어요. 다만 이 기준의 정확도는 연구마다 차이가 커요.',{O:2});
+    else if(sz<1.2&&poor)add('M','s/z 비율 '+sz.toFixed(2)+'로 정상 범위예요. 목소리 질은 떨어졌는데 비율이 정상인 건 성대 덩어리보다 기능적 원인 쪽 단서예요.',{M:1,P:1});
+    else add('none','s/z 비율 '+sz.toFixed(2)+' ("스―" '+m.s+'초, "즈―" '+m.z+'초): 뚜렷한 신호는 없어요.');
+  }
+  if(P.mpt){const t=P.mpt.longestVoiced;m.mpt=+t.toFixed(1);
+    if(t<10)add('O','최대발성지속시간이 '+t.toFixed(1)+'초로 짧아요(10초 미만). 성대가 덜 닫혀 공기가 새는 경우(마비 등)나 호흡이 약할 때 짧아져요. 숨을 충분히 들이마셨는지 확인하고 한 번 더 재 보세요.',poor?{O:2,M:1}:{O:1,M:1});
+    else add('none','최대발성지속시간 '+t.toFixed(1)+'초로 충분해요.')}
+  const oct=Math.max(P.a?P.a.octave:0,P.mpt?P.mpt.octave:0);m.oct=+oct.toFixed(2);
+  if(oct>=0.08)add('O','지속 발성 중 '+Math.round(oct*100)+'% 구간에서 음높이가 한 옥타브씩 뛰었어요. 소리가 두 갈래로 갈라지는 이중음일 수 있고, 성대 양쪽 진동이 어긋나는 구조 변화에서 흔해요.',{O:2});
+  const br=Math.max(P.a?P.a.breaks:0,P.mpt?P.mpt.breaks:0);m.breaks=br;
+  if(br>=2){add('P','길게 내는 소리가 '+br+'번 끊겼어요. 목소리가 나왔다 안 나왔다 하는 패턴은 심인성 발성장애에서 흔히 보고되지만, 경련성 발성장애 같은 신경 문제에서도 나타나요.',{P:1});flags.push('지속 발성 중 소리가 반복해서 끊겨요. 경련성 발성장애 같은 신경 원인을 가리려면 진료가 필요해요.')}
+  if(P.hum&&ok&&Number.isFinite(P.hum.cpps)){const g=P.hum.cpps-a.cppsVowel;m.humGap=+g.toFixed(1);
+    if(g>=3&&poor)add('M','허밍 "음―"이 "아―"보다 훨씬 맑아요(CPPS 차이 '+g.toFixed(1)+'). 같은 성대로 과제에 따라 질이 크게 달라지는 건 근육 사용 방식 문제 쪽 단서예요.',{M:1,P:1})}
+  if(P.read){const vr=P.read.voicedRatio;m.readVoiced=+vr.toFixed(2);const cv=P.cough&&P.cough.voicedSec>=0.15;m.coughVoiced=!!cv;
+    if(vr<0.5&&cv)add('P','기침·웃음에서는 성대가 울리는데, 문장을 읽을 때는 '+Math.round((1-vr)*100)+'%가 속삭임처럼 나왔어요. 말 이외의 소리는 정상인데 말할 때만 목소리가 안 나오는 건 심인성(기능성) 실성증의 대표적인 단서예요.',{P:3});
+    else if(vr<0.5){add('O','기침·웃음과 문장 모두에서 성대 울림이 거의 잡히지 않았어요.',{O:1});flags.push('어떤 소리를 내도 목소리가 거의 나오지 않아요.')}
+    else if(vr<0.8)add('mixed','문장을 읽는 동안 '+Math.round((1-vr)*100)+'%가 무성음이나 끊긴 소리였어요.',{M:1,P:1})}
+  if(ok&&st&&st.ok){const dC=st.cppsVowel-a.cppsVowel,dH=st.hnr-a.hnr;m.stimC=+dC.toFixed(1);m.stimH=+dH.toFixed(1);
+    if(dC>=2||dH>=3)add('M','빨대 발성 1분 만에 소리가 좋아졌어요(CPPS '+(dC>=0?'+':'')+dC.toFixed(1)+', HNR '+(dH>=0?'+':'')+dH.toFixed(1)+'dB). 짧은 연습에 바로 반응하는 건 근긴장성 발성장애에서 흔한 모습이에요.',{M:2,P:1});
+    else if(poor)add('O','1분 연습으로는 소리가 거의 달라지지 않았어요. 성대 구조 문제 쪽 단서이지만, 근긴장성도 한 번에 좋아지지 않을 때가 많아 결론은 아니에요.',{O:1});
+    else add('none','빨대 발성 전후 변화가 작아요. 원래 음질이 안정적이면 자연스러운 결과예요.')}
+  const MAX={O:9,M:6,P:7},sc={};
+  ['O','M','P'].forEach(k=>{const s=E.reduce((t,e)=>t+(e.w[k]||0),0);sc[k]=Math.min(100,Math.round(s/MAX[k]*100))});
+  return {d:today(),sc,ev:E.map(e=>({dir:e.dir,txt:e.txt})),flags,m,snr:a&&a.quality?Math.round(a.quality.snr):null};
 }
 
 /* ---------- 녹음기 ---------- */
